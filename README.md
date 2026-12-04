@@ -1,10 +1,10 @@
 # Notch Mac · 0.1.0
 
-Нативный Dynamic Notch для MacBook Air M2, macOS 13+. SwiftUI и AppKit, без сторонних библиотек. Приложение-агент: без Dock и Cmd+Tab, управление через меню в строке состояния.
+Нативный Dynamic Notch для MacBook Air M2, macOS 13+. SwiftUI и AppKit, с встраиваемым MediaRemote Adapter (BSD-3-Clause). Приложение-агент: без Dock и Cmd+Tab, управление через меню в строке состояния.
 
 ## Сборка на Mac
 
-Установить Xcode Command Line Tools (xcode-select --install), затем:
+Установить Xcode Command Line Tools (xcode-select --install) и CMake (brew install cmake), затем:
 
     git clone -b feature/native-notch https://github.com/Ryt1nger/notch-mac.git
     cd notch-mac
@@ -22,9 +22,11 @@
 
 ## Яндекс Музыка
 
+По умолчанию Notch читает системный Now Playing через встроенный MediaRemote Adapter, включая отдельное приложение Яндекс Музыки, если оно публикует системные метаданные. Запустите трек в приложении — браузер не нужен. При доступных командах работают пауза, предыдущий/следующий трек и перемотка. Проверка на физическом Mac обязательна: MediaRemote — закрытый API, и будущие версии macOS могут нарушить совместимость. Адаптер собирается из фиксированного коммита, лицензия включена в приложение. Другие системные плееры также поддерживаются.
+
 Экспериментальная opt-in интеграция веб-версии Chrome/Safari через AppleScript и Media Session/HTML media elements. Открыть music.yandex.ru, запустить трек, включить интеграцию на экране музыки. В Chrome: View > Developer > Allow JavaScript from Apple Events; в Safari: Settings > Advanced > Show features for web developers, Developer Settings > Allow JavaScript from Apple Events. Разрешить автоматизацию при запросе macOS. Приложение обращается только к вкладкам music.yandex.ru/com/kz/by. Сторонние данные не отправляются, обложки загружаются по HTTPS.
 
-Данные о треке/статусе зависят от реализации веб-плеера. Управление play/pause и перемотка только при доступном HTML audio/video. Отдельное нативное приложение Яндекс Музыки, переключение треков, интеграция других плееров и настоящий аудио-анализ пока не реализованы. Нет фейковых треков. Интеграция выключена по умолчанию.
+Данные о треке/статусе зависят от реализации веб-плеера. Управление play/pause и перемотка только при доступном HTML audio/video. Веб-адаптер не поддерживает переключение треков. Настоящий аудио-анализ пока не реализован. Нет фейковых треков. Интеграция выключена по умолчанию.
 
 ## Проверка
 

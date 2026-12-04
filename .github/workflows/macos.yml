@@ -10,7 +10,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift --version
       - run: swift test
+      - run: cmake --version || brew install cmake
       - run: bash scripts/build.sh
+      - run: /usr/libexec/PlistBuddy -c 'Print :LSUIElement' dist/Notch.app/Contents/Info.plist | grep -q true
       - run: ditto -c -k --keepParent dist/Notch.app dist/Notch.zip
       - uses: actions/upload-artifact@v4
         with:

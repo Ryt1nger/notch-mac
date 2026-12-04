@@ -129,6 +129,7 @@ struct NotchView: View {
                     VStack(alignment: .leading, spacing: 7) {
                         Text(t.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                         Text(t.artist).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                        if let source = t.sourceName { Text(source).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1) }
                         if t.duration > 0 {
                             Slider(value: Binding(get: { min(t.position, t.duration) }, set: { media.seek($0) }), in: 0...t.duration)
                                 .controlSize(.small).disabled(!t.canControl)
@@ -137,9 +138,17 @@ struct NotchView: View {
                             }.font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit()
                         }
                         HStack {
-                            iconButton("gobackward.10", label: "Назад 10 секунд") { media.seek(t.position-10) }.disabled(!t.canControl)
+                            if t.nativeBundle != nil {
+                                iconButton("backward.fill", label: "Предыдущий трек") { media.skip(next: false) }.disabled(t.commands?.contains(5) != true)
+                            } else {
+                                iconButton("gobackward.10", label: "Назад 10 секунд") { media.seek(max(0, t.position-10)) }.disabled(!t.canControl)
+                            }
                             iconButton(t.playing ? "pause.fill" : "play.fill", label: "Пауза или play") { media.toggle() }.disabled(!t.canControl)
-                            iconButton("goforward.10", label: "Вперёд 10 секунд") { media.seek(t.position+10) }.disabled(!t.canControl)
+                            if t.nativeBundle != nil {
+                                iconButton("forward.fill", label: "Следующий трек") { media.skip(next: true) }.disabled(t.commands?.contains(4) != true)
+                            } else {
+                                iconButton("goforward.10", label: "Вперёд 10 секунд") { media.seek(t.position+10) }.disabled(!t.canControl)
+                            }
                             Spacer()
                             Wave(playing: t.playing)
                         }
@@ -149,7 +158,7 @@ struct NotchView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Яндекс Музыка").font(.system(size: 15, weight: .semibold))
                     Text(media.status).font(.system(size: 11)).foregroundStyle(.secondary)
-                    Toggle("Веб-интеграция (Chrome / Safari)", isOn: $media.enabled).toggleStyle(.switch).controlSize(.small)
+                    Toggle("Резервная веб-интеграция (Chrome / Safari)", isOn: $media.enabled).toggleStyle(.switch).controlSize(.small)
                     Button("Открыть Яндекс Музыку") { media.openMusic() }.buttonStyle(.plain).foregroundStyle(.cyan)
                 }
             }
@@ -244,7 +253,9 @@ struct Artwork: View {
     let size: CGFloat
     var body: some View {
         Group {
-            if let url = track?.imageURL {
+            if let data = track?.artworkData, let image = NSImage(data: data) {
+                Image(nsImage: image).resizable().scaledToFill()
+            } else if let url = track?.imageURL {
                 AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { fallback }
             } else { fallback }
         }.frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: max(3, size*0.17)))

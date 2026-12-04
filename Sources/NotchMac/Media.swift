@@ -10,6 +10,10 @@ struct Track: Codable, Equatable {
     let position: Double
     let duration: Double
     let canControl: Bool
+    var artworkData: Data? = nil
+    var nativeBundle: String? = nil
+    var sourceName: String? = nil
+    var commands: [Int]? = nil
     var imageURL: URL? {
         guard let u = URL(string: artwork), u.scheme == "https" else { return nil }
         return u
@@ -19,12 +23,12 @@ struct Track: Codable, Equatable {
 /// Opt-in web integration. Only evaluates scripts in explicitly matched Yandex Music tabs.
 final class MediaStore: ObservableObject {
     @Published var track: Track?
-    @Published var status = "Подключите веб-версию Яндекс Музыки"
+    @Published var status = "Ожидание системного плеера"
     @Published var enabled: Bool = UserDefaults.standard.bool(forKey: "webMedia") {
         didSet {
             UserDefaults.standard.set(enabled, forKey: "webMedia")
-            if !enabled { track = nil; status = "Интеграция выключена" }
-            else { poll() }
+            if !enabled && track?.nativeBundle == nil { track = nil }
+            poll()
         }
     }
     private var timer: Timer?
@@ -94,31 +98,46 @@ final class MediaStore: ObservableObject {
         } catch { return nil }
     }
     func poll() {
-        guard enabled, !busy else { return }
+        guard !busy else { return }
+        let webEnabled = enabled
         let running = [Browser.chrome, .safari].filter {
             !NSRunningApplication.runningApplications(withBundleIdentifier: $0.id).isEmpty
         }
-        guard !running.isEmpty else { track = nil; status = "Откройте Яндекс Музыку в Chrome или Safari"; return }
         busy = true
         queue.async { [weak self] in
+            let native = NativeMedia.read()
             var found: (Track, Browser)?
+            if webEnabled && native?.playing != true {
             for b in running {
                 guard let raw = Self.run(Self.readJS, in: b), let data = raw.data(using: .utf8),
                       let t = try? JSONDecoder().decode(Track.self, from: data) else { continue }
                 if found == nil || t.playing { found = (t, b) }
                 if t.playing { break }
             }
+            }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.busy = false
-                guard self.enabled else { return }
-                self.track = found?.0
-                self.source = found?.1
-                self.status = found != nil ? "Яндекс Музыка · веб" : "Нет доступных данных. Проверьте вкладку и разрешения."
+                let web = self.enabled ? found : nil
+                if let native, native.playing || web?.0.playing != true {
+                    self.track = native; self.source = nil
+                    self.status = native.sourceName ?? "Системный плеер"
+                } else if let web {
+                    self.track = web.0; self.source = web.1; self.status = "Яндекс Музыка · веб"
+                } else {
+                    self.track = nil; self.source = nil
+                    self.status = NativeMedia.available ? "Запустите трек в Яндекс Музыке" : "Системный адаптер недоступен. Пересоберите приложение."
+                }
             }
         }
     }
     func toggle() {
+        if let t = track, t.nativeBundle != nil {
+            let ids = t.commands ?? []
+            let command = ids.contains(2) ? 2 : (t.playing ? 1 : 0)
+            if ids.contains(command) { nativeAction(["send", String(command)]) }
+            return
+        }
         guard enabled, let b = source, track?.canControl == true, !busy else { return }
         busy = true
         queue.async { [weak self] in
@@ -127,6 +146,12 @@ final class MediaStore: ObservableObject {
         }
     }
     func seek(_ time: Double) {
+        guard time.isFinite, time >= 0 else { return }
+        if let t = track, t.nativeBundle != nil {
+            guard t.canControl, t.duration > 0 else { return }
+            let micros = Int64(min(time, t.duration, 86400) * 1_000_000)
+            nativeAction(["seek", String(max(1, micros))]); return
+        }
         guard enabled, time.isFinite, let b = source, track?.canControl == true, !busy else { return }
         busy = true
         let safe = max(0, time)
@@ -135,7 +160,23 @@ final class MediaStore: ObservableObject {
             DispatchQueue.main.async { self?.busy = false; self?.poll() }
         }
     }
+    func skip(next: Bool) {
+        let id = next ? 4 : 5
+        guard let t = track, t.nativeBundle != nil, t.commands?.contains(id) == true else { return }
+        nativeAction(["send", String(id)])
+    }
+    private func nativeAction(_ args: [String]) {
+        guard !busy, let bundle = track?.nativeBundle else { return }
+        busy = true
+        queue.async { [weak self] in
+            if NativeMedia.read()?.nativeBundle == bundle { _ = NativeMedia.run(args) }
+            DispatchQueue.main.async { self?.busy = false; self?.poll() }
+        }
+    }
     func openMusic() {
+        if let app = NSWorkspace.shared.runningApplications.first(where: { ($0.localizedName ?? "").lowercased().contains("яндекс музыка") || ($0.localizedName ?? "").lowercased().contains("yandex music") }) {
+            app.activate(); return
+        }
         if let url = URL(string: "https://music.yandex.ru/") { NSWorkspace.shared.open(url) }
     }
 }
