@@ -1,9 +1,11 @@
 import AppKit
 import SwiftUI
+import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: NotchController?
     private var statusItem: NSStatusItem?
+    private var loginItem: NSMenuItem?
     private let state = NotchState()
     private let media = MediaStore()
 
@@ -19,6 +21,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.target = self; menu.addItem(settings)
         let unpin = NSMenuItem(title: "Свернуть панель", action: #selector(collapse), keyEquivalent: "")
         unpin.target = self; menu.addItem(unpin)
+        let login = NSMenuItem(title: "Запускать при входе", action: #selector(toggleLogin), keyEquivalent: "")
+        login.target = self
+        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        menu.addItem(login)
+        loginItem = login
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Выйти из Notch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp; menu.addItem(quit)
@@ -26,6 +33,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
     }
     @objc private func openSettings() { controller?.showSettings() }
+    @objc private func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+            loginItem?.state = SMAppService.mainApp.status == .enabled ? .on : .off
+            if SMAppService.mainApp.status == .requiresApproval {
+                SMAppService.openSystemSettingsLoginItems()
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Не удалось изменить автозапуск"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
     @objc private func collapse() { state.pinned = false }
 }
 

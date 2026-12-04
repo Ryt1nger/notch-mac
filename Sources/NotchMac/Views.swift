@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 struct NotchView: View {
     @ObservedObject var state: NotchState
     @ObservedObject var media: MediaStore
+    @State private var seeking = false
+    @State private var seekPosition = 0.0
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .top) {
@@ -116,6 +118,9 @@ struct NotchView: View {
                             Image(systemName: "chevron.right").font(.system(size: 9))
                         }
                     }.buttonStyle(.plain)
+                    .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
+                        acceptFiles(providers)
+                    }
                     Spacer(minLength: 0)
                 }
             }
@@ -131,7 +136,10 @@ struct NotchView: View {
                         Text(t.artist).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                         if let source = t.sourceName { Text(source).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1) }
                         if t.duration > 0 {
-                            Slider(value: Binding(get: { min(t.position, t.duration) }, set: { media.seek($0) }), in: 0...t.duration)
+                            Slider(value: Binding(get: { min(seeking ? seekPosition : t.position, t.duration) }, set: { seekPosition = $0 }), in: 0...t.duration, onEditingChanged: { editing in
+                                if editing { seekPosition = min(t.position, t.duration); seeking = true }
+                                else { seeking = false; media.seek(seekPosition) }
+                            })
                                 .controlSize(.small).disabled(!t.canControl)
                             HStack {
                                 Text(time(t.position)); Spacer(); Text(time(t.duration))
@@ -212,14 +220,17 @@ struct NotchView: View {
                 }
             }
             .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
-                for p in providers {
-                    _ = p.loadObject(ofClass: NSURL.self) { item, _ in
-                        if let u = item as? URL { DispatchQueue.main.async { state.add(u) } }
-                    }
-                }
-                return !providers.isEmpty
+                acceptFiles(providers)
             }
         }
+    }
+    private func acceptFiles(_ providers: [NSItemProvider]) -> Bool {
+        for p in providers {
+            _ = p.loadObject(ofClass: NSURL.self) { item, _ in
+                if let u = item as? URL { DispatchQueue.main.async { state.add(u) } }
+            }
+        }
+        return !providers.isEmpty
     }
     private var settingsPage: some View {
         ScrollView {

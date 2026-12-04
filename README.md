@@ -11,6 +11,8 @@
     bash scripts/build.sh
     open dist/Notch.app
 
+Для готовой сборки скачайте Notch-macOS из Artifacts успешного запуска GitHub Actions, распакуйте ZIP, перенесите Notch.app в Applications и откройте его.
+
 ## Интерфейс
 
 - Idle: геометрия физической камеры через NSScreen, активный режим сохраняет высоту.
@@ -30,4 +32,4 @@
 
 ## Проверка
 
-swift test; bash scripts/build.sh. GitHub Actions собирает приложение на macOS и публикует ZIP. Сборка ad-hoc signed, без notarization. Проверить на физическом MacBook: точное совпадение плеч, hover, меню, файлы, музыка и отсутствие Dock. Автозапуск пока не реализован.
+swift test; bash scripts/build.sh. GitHub Actions собирает приложение на macOS и публикует ZIP. Сборка ad-hoc signed, без notarization. Проверить на физическом MacBook: точное совпадение плеч, hover, меню, файлы, музыка и отсутствие Dock. Автозапуск можно включить через меню Notch → «Запускать при входе». Для стабильного автозапуска поместите Notch.app в Applications.
