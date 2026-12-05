@@ -36,6 +36,28 @@ enum NativeMedia {
         else { return nil }
         return decode(raw)
     }
+    /// Prefer the installed native player when it actually reports playing media.
+    /// Use the global session otherwise; never fabricate a track from app state.
+    static func readPreferred(bundleIdentifiers: [String]) -> Track? {
+        let current = read()
+        if let current, bundleIdentifiers.contains(current.nativeBundle ?? "") { return current }
+        for identifier in bundleIdentifiers where !NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty {
+            guard let data = run(["get", "--now", "--bundle-id=" + identifier]),
+                  let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]
+            else { continue }
+            if let track = rows.compactMap({ decode($0) }).first(where: { $0.playing }) {
+                // Global MediaRemote commands must not accidentally control another player.
+                if current?.nativeBundle == track.nativeBundle { return track }
+                var readOnly = track
+                readOnly.commands = []
+                return Track(title: readOnly.title, artist: readOnly.artist, artwork: readOnly.artwork,
+                             playing: readOnly.playing, position: readOnly.position, duration: readOnly.duration,
+                             canControl: false, artworkData: readOnly.artworkData,
+                             nativeBundle: readOnly.nativeBundle, sourceName: readOnly.sourceName, commands: [])
+            }
+        }
+        return current
+    }
     static func decode(_ raw: [String: Any]) -> Track? {
         guard let id = raw["bundleIdentifier"] as? String,
               let title = raw["title"] as? String, !title.isEmpty,

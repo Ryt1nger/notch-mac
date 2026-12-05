@@ -60,12 +60,25 @@ struct NotchView: View {
         .padding(.bottom, 13)
     }
     private func nav(_ tab: NotchTab) -> some View {
-        Button { state.tab = tab } label: {
-            Image(systemName: tab.icon)
-                .font(.system(size: 13, weight: state.tab == tab ? .semibold : .regular))
-                .foregroundStyle(state.tab == tab ? Color.white : Color.white.opacity(0.45))
-                .frame(width: 19, height: 24)
-        }.buttonStyle(.plain).help(tab.title).accessibilityLabel(tab.title)
+        let selected = state.tab == tab
+        return Button {
+            withAnimation(.easeInOut(duration: 0.18)) { state.tab = tab }
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: tab.icon)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(selected ? 0.98 : 0.46))
+                Circle()
+                    .fill(Color.white.opacity(selected ? 0.88 : 0))
+                    .frame(width: 3, height: 3)
+            }
+            .frame(width: 23, height: 27)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(tab.title)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -73,58 +86,104 @@ struct NotchView: View {
         }.buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
     private func tile<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        content().padding(12)
+        content()
+            .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(Color(white: 0.095), in: RoundedRectangle(cornerRadius: 16))
+            .background {
+                RoundedRectangle(cornerRadius: 19, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 19, style: .continuous)
+                            .fill(Color.black.opacity(0.54))
+                    }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 19, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(colors: [.white.opacity(0.14), .white.opacity(0.025)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 0.5
+                    )
+                    .allowsHitTesting(false)
+            }
     }
     private var home: some View {
-        HStack(spacing: 8) {
-            tile {
-                VStack(alignment: .leading, spacing: 5) {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text(context.date, format: .dateTime.hour().minute())
-                            .font(.system(size: 36, weight: .light, design: .rounded)).monospacedDigit()
-                            .lineLimit(1).minimumScaleFactor(0.5)
+        HStack(spacing: 18) {
+            VStack(alignment: .leading, spacing: 5) {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(context.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
+                                .font(.system(size: 48, weight: .ultraLight, design: .rounded))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                            Text(context.date.formatted(.dateTime.second(.twoDigits)))
+                                .font(.system(size: 18, weight: .light, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.white.opacity(0.38))
+                        }
+                        Text(context.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
-                    Text(Date.now.formatted(.dateTime.weekday(.abbreviated).day().month(.wide)))
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                    HStack(spacing: 6) {
-                        Image(systemName: state.charging ? "battery.100.bolt" : "battery.75")
-                        Text("\(state.battery)%").monospacedDigit()
-                    }.font(.system(size: 12)).foregroundStyle(.secondary)
                 }
-            }.frame(maxWidth: 180)
-            tile {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 10) {
-                        Artwork(track: media.track, size: 37)
+                HStack(spacing: 6) {
+                    Image(systemName: state.charging ? "battery.100.bolt" : "battery.75")
+                        .foregroundStyle(state.charging ? Color.green : Color.white.opacity(0.7))
+                    Text("\(state.battery)%")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }.font(.system(size: 11, weight: .medium))
+                    .padding(.top, 5)
+            }
+            .frame(minWidth: 126, maxWidth: 218, maxHeight: .infinity, alignment: .leading)
+            Rectangle()
+                .fill(Color.white.opacity(0.09))
+                .frame(width: 0.5)
+                .padding(.vertical, 11)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Artwork(track: media.track, size: 38)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(media.track?.title ?? "Яндекс Музыка")
+                            .font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                        Text(media.track?.artist ?? "Не играет")
+                            .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    if let track = media.track, track.canControl {
+                        iconButton(track.playing ? "pause.fill" : "play.fill", label: "Воспроизведение") { media.toggle() }
+                    } else {
+                        iconButton("arrow.up.right", label: "Открыть музыку") { media.openMusic() }
+                    }
+                }
+                Rectangle().fill(Color.white.opacity(0.07)).frame(height: 0.5)
+                Button { withAnimation(.easeInOut(duration: 0.18)) { state.tab = .files } } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "tray")
+                            .font(.system(size: 15, weight: .light))
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(media.track?.title ?? "Яндекс Музыка").font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                            Text(media.track?.artist ?? "Не играет").font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                            Text("Файлы").font(.system(size: 12, weight: .medium))
+                            Text(state.files.isEmpty ? "Перетащите сюда" : state.files[0].lastPathComponent)
+                                .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 0)
-                        if let track = media.track, track.canControl {
-                            iconButton(track.playing ? "pause.fill" : "play.fill", label: "Воспроизведение") { media.toggle() }
-                        } else { iconButton("arrow.up.right", label: "Открыть музыку") { state.tab = .media } }
-                    }
-                    Divider().overlay(Color.white.opacity(0.05))
-                    Button { state.tab = .files } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "tray")
-                            Text("Файлы").font(.system(size: 12, weight: .medium))
-                            Spacer()
-                            Text("\(state.files.count)").foregroundStyle(.secondary)
-                            Image(systemName: "chevron.right").font(.system(size: 9))
-                        }
-                    }.buttonStyle(.plain)
+                        Text("\(state.files.count)")
+                            .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain)
                     .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
                         acceptFiles(providers)
                     }
-                    Spacer(minLength: 0)
-                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
     }
     private var mediaPage: some View {
         tile {
@@ -166,8 +225,12 @@ struct NotchView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Яндекс Музыка").font(.system(size: 15, weight: .semibold))
                     Text(media.status).font(.system(size: 11)).foregroundStyle(.secondary)
-                    Toggle("Резервная веб-интеграция (Chrome / Safari)", isOn: $media.enabled).toggleStyle(.switch).controlSize(.small)
-                    Button("Открыть Яндекс Музыку") { media.openMusic() }.buttonStyle(.plain).foregroundStyle(.cyan)
+                    Button { media.openMusic() } label: {
+                        Label("Открыть Яндекс Музыку", systemImage: "arrow.up.right")
+                            .font(.system(size: 12, weight: .medium))
+                    }.buttonStyle(.plain).foregroundStyle(.white)
+                    Text("Веб-режим включается отдельно в настройках.")
+                        .font(.system(size: 10)).foregroundStyle(.secondary)
                 }
             }
         }

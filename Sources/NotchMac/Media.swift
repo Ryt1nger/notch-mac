@@ -109,7 +109,7 @@ final class MediaStore: ObservableObject {
         }
         busy = true
         queue.async { [weak self] in
-            let native = NativeMedia.read()
+            let native = NativeMedia.readPreferred(bundleIdentifiers: Self.musicBundleIdentifiers)
             var found: (Track, Browser)?
             if webEnabled && native?.playing != true {
             for b in running {
@@ -130,7 +130,15 @@ final class MediaStore: ObservableObject {
                     self.track = web.0; self.source = web.1; self.status = "Яндекс Музыка · веб"
                 } else {
                     self.track = nil; self.source = nil
-                    self.status = NativeMedia.available ? "Запустите трек в Яндекс Музыке" : "Системный адаптер недоступен. Пересоберите приложение."
+                    if !NativeMedia.available {
+                        self.status = "Системный адаптер недоступен. Пересоберите приложение."
+                    } else if Self.musicBundleIdentifiers.contains(where: {
+                        !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty
+                    }) {
+                        self.status = "Яндекс Музыка запущена, но не передаёт данные Now Playing."
+                    } else {
+                        self.status = "Запустите трек в установленной Яндекс Музыке."
+                    }
                 }
             }
         }
@@ -178,26 +186,44 @@ final class MediaStore: ObservableObject {
         }
     }
     func openMusic() {
-        if let app = NSWorkspace.shared.runningApplications.first(where: { ($0.localizedName ?? "").lowercased().contains("яндекс музыка") || ($0.localizedName ?? "").lowercased().contains("yandex music") }) {
-            app.activate(); return
-        }
         let workspace = NSWorkspace.shared
-        if let appURL = Self.musicBundleIdentifiers.compactMap({ workspace.urlForApplication(withBundleIdentifier: $0) }).first
-            ?? Self.installedMusicApplicationURL() {
+        for identifier in Self.musicBundleIdentifiers {
+            if let app = NSRunningApplication.runningApplications(withBundleIdentifier: identifier).first {
+                app.activate()
+                return
+            }
+        }
+        if let appURL = Self.installedMusicApplicationURL()
+            ?? Self.musicBundleIdentifiers.compactMap({ workspace.urlForApplication(withBundleIdentifier: $0) }).first {
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = true
-            workspace.openApplication(at: appURL, configuration: configuration)
+            workspace.openApplication(at: appURL, configuration: configuration) { [weak self] _, error in
+                if let error {
+                    DispatchQueue.main.async {
+                        self?.status = "Не удалось открыть приложение: " + error.localizedDescription
+                    }
+                }
+            }
             return
         }
-        if let url = URL(string: "https://music.yandex.ru/") { NSWorkspace.shared.open(url) }
+        if enabled, let url = URL(string: "https://music.yandex.ru/") {
+            workspace.open(url)
+        } else {
+            status = "Нативная Яндекс Музыка не найдена. Проверьте папку «Документы»."
+        }
     }
 
     private static func installedMusicApplicationURL() -> URL? {
-        let homeApplications = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
-        let folders = [homeApplications, URL(fileURLWithPath: "/Applications", isDirectory: true)]
-        let names = ["Yandex Music.app", "Яндекс Музыка.app"]
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let folders = [home.appendingPathComponent("Documents", isDirectory: true),
+                       home.appendingPathComponent("Applications", isDirectory: true),
+                       URL(fileURLWithPath: "/Applications", isDirectory: true)]
+        let names = ["Яндекс Музыка.app", "Yandex Music.app"]
         return folders.lazy.flatMap { folder in
             names.lazy.map { folder.appendingPathComponent($0, isDirectory: true) }
-        }.first { FileManager.default.fileExists(atPath: $0.path) }
+        }.first { url in
+            guard let identifier = Bundle(url: url)?.bundleIdentifier else { return false }
+            return musicBundleIdentifiers.contains(identifier)
+        }
     }
 }
