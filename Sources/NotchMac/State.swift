@@ -4,6 +4,7 @@ import Combine
 import IOKit.ps
 
 final class NotchState: ObservableObject {
+    let countdown = CountdownStore()
     @Published var mode: NotchMode = .idle
     @Published var tab: NotchTab = .home
     @Published var notchWidth: CGFloat = 180

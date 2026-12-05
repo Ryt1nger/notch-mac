@@ -25,20 +25,17 @@ struct NotchView: View {
     }
     private var compact: some View {
         HStack(spacing: 0) {
-            Artwork(track: media.track, size: max(14, state.notchHeight-10))
-                .frame(maxWidth: .infinity)
-            Color.clear.frame(width: state.notchWidth)
-            Wave(playing: media.track?.playing == true)
-                .frame(maxWidth: .infinity)
+            CompactActivity(countdown: state.countdown, media: media,
+                            cameraWidth: state.notchWidth, height: state.notchHeight)
         }
         .padding(.horizontal, 9)
         .frame(height: state.notchHeight)
-        .accessibilityLabel("Яндекс Музыка")
+        .accessibilityLabel("Активность Notch")
     }
     private var expanded: some View {
         VStack(spacing: 8) {
             HStack(spacing: 0) {
-                HStack(spacing: 16) { nav(.home); nav(.media) }
+                HStack(spacing: 10) { nav(.home); nav(.media); nav(.timer) }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Color.clear.frame(width: state.notchWidth)
                 HStack(spacing: 16) {
@@ -51,6 +48,7 @@ struct NotchView: View {
                 switch state.tab {
                 case .home: home
                 case .media: mediaPage
+                case .timer: CountdownPage(store: state.countdown)
                 case .files: filesPage
                 case .settings: settingsPage
                 }
@@ -108,82 +106,7 @@ struct NotchView: View {
             }
     }
     private var home: some View {
-        HStack(spacing: 18) {
-            VStack(alignment: .leading, spacing: 5) {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(context.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
-                                .font(.system(size: 48, weight: .ultraLight, design: .rounded))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.6)
-                            Text(context.date.formatted(.dateTime.second(.twoDigits)))
-                                .font(.system(size: 18, weight: .light, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(Color.white.opacity(0.38))
-                        }
-                        Text(context.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                HStack(spacing: 6) {
-                    Image(systemName: state.charging ? "battery.100.bolt" : "battery.75")
-                        .foregroundStyle(state.charging ? Color.green : Color.white.opacity(0.7))
-                    Text("\(state.battery)%")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }.font(.system(size: 11, weight: .medium))
-                    .padding(.top, 5)
-            }
-            .frame(minWidth: 126, maxWidth: 218, maxHeight: .infinity, alignment: .leading)
-            Rectangle()
-                .fill(Color.white.opacity(0.09))
-                .frame(width: 0.5)
-                .padding(.vertical, 11)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    Artwork(track: media.track, size: 38)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(media.track?.title ?? "Яндекс Музыка")
-                            .font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                        Text(media.track?.artist ?? "Не играет")
-                            .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                    if let track = media.track, track.canControl {
-                        iconButton(track.playing ? "pause.fill" : "play.fill", label: "Воспроизведение") { media.toggle() }
-                    } else {
-                        iconButton("arrow.up.right", label: "Открыть музыку") { media.openMusic() }
-                    }
-                }
-                Rectangle().fill(Color.white.opacity(0.07)).frame(height: 0.5)
-                Button { withAnimation(.easeInOut(duration: 0.18)) { state.tab = .files } } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: "tray")
-                            .font(.system(size: 15, weight: .light))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Файлы").font(.system(size: 12, weight: .medium))
-                            Text(state.files.isEmpty ? "Перетащите сюда" : state.files[0].lastPathComponent)
-                                .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                        Text("\(state.files.count)")
-                            .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }.contentShape(Rectangle())
-                }.buttonStyle(.plain)
-                    .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
-                        acceptFiles(providers)
-                    }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        HomeDashboard(state: state, media: media)
     }
     private var mediaPage: some View {
         tile {
