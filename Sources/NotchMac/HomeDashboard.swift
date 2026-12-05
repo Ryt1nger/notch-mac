@@ -13,7 +13,7 @@ struct HomeDashboard: View {
                 HStack(spacing: 12) {
                     LockScreenClock(size: min(45, max(26, top * 0.60)))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Rectangle().fill(.white.opacity(0.10)).frame(width: 0.5).padding(.vertical, 8)
+                    Rectangle().fill(Color.white.opacity(0.10)).frame(width: 0.5).padding(.vertical, 8)
                     HStack(spacing: 7) {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 5) {

@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import NotchMac
 
 final class CountdownTests: XCTestCase {

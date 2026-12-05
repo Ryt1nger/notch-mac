@@ -26,11 +26,17 @@ struct CountdownPage: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if editable {
                         HStack(spacing: 5) {
-                            adjust(-60, "minus")
-                            Text("\(store.value.total / 60) мин \(store.value.total % 60) с")
-                                .font(.system(size: 12, weight: .medium))
-                                .monospacedDigit().lineLimit(1)
-                            adjust(60, "plus")
+                            durationControl("ч", value: store.value.total / 3600, step: 3600)
+                            durationControl("м", value: (store.value.total / 60) % 60, step: 60)
+                            durationControl("с", value: store.value.total % 60, step: 1)
+                            Spacer(minLength: 0)
+                            Button { store.toggleNotifications() } label: {
+                                Image(systemName: store.notificationsEnabled ? "bell.fill" : "bell.slash")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(store.notificationsEnabled ? Color.orange : Color.secondary)
+                            }.buttonStyle(.plain)
+                                .help("Уведомления об окончании таймера")
+                                .accessibilityLabel("Уведомления об окончании таймера")
                         }
                         HStack(spacing: 5) {
                             ForEach([1, 5, 15, 25], id: \.self) { minutes in
@@ -68,12 +74,24 @@ struct CountdownPage: View {
             .padding(.horizontal, 6)
         }
     }
-    private func adjust(_ amount: Int, _ symbol: String) -> some View {
-        Button { store.configure(max(60, store.value.total + amount)) } label: {
-            Image(systemName: symbol).font(.system(size: 11, weight: .medium))
-                .frame(width: 25, height: 24)
-                .background(Color.white.opacity(0.07), in: Circle())
-        }.buttonStyle(.plain).accessibilityLabel(amount > 0 ? "Добавить минуту" : "Убрать минуту")
+    private func durationControl(_ unit: String, value: Int, step: Int) -> some View {
+        HStack(spacing: 2) {
+            Text(String(format: "%02d", value))
+                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .monospacedDigit()
+            Text(unit).font(.system(size: 9)).foregroundStyle(.secondary)
+            VStack(spacing: 0) {
+                Button { store.configure(store.value.total + step) } label: {
+                    Image(systemName: "chevron.up").font(.system(size: 8, weight: .semibold)).frame(width: 14, height: 12)
+                }.buttonStyle(.plain).accessibilityLabel("Добавить " + unit)
+                Button { store.configure(store.value.total - step) } label: {
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).frame(width: 14, height: 12)
+                }.buttonStyle(.plain).accessibilityLabel("Убавить " + unit)
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
     }
     private var status: String {
         switch store.value.phase {

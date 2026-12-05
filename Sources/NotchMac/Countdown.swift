@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import UserNotifications
 
 /// Pure countdown state. A deadline avoids accumulating timer callback drift.
 struct Countdown: Equatable {
@@ -49,6 +50,7 @@ struct Countdown: Equatable {
 
 final class CountdownStore: ObservableObject {
     @Published private(set) var value = Countdown()
+    @Published private(set) var notificationsEnabled = UserDefaults.standard.bool(forKey: "timerNotifications")
     private var ticker: Timer?
     var isActive: Bool { value.isActive }
     var text: String { Countdown.format(value.seconds) }
@@ -60,7 +62,11 @@ final class CountdownStore: ObservableObject {
     deinit { ticker?.invalidate() }
     func configure(_ seconds: Int) { value.configure(seconds) }
     func start() { value.start(at: Date()) }
-    func pause() { value.pause(at: Date()) }
+    func pause() {
+        let wasRunning = value.phase == .running
+        value.pause(at: Date())
+        if wasRunning && value.phase == .finished { alertCompletion() }
+    }
     func reset() { value.reset() }
     private func tick() {
         guard value.phase == .running else { return }
@@ -68,6 +74,27 @@ final class CountdownStore: ObservableObject {
         next.update(at: Date())
         let finished = next.phase == .finished
         if next != value { value = next }
-        if finished { NSSound.beep() }
+        if finished { alertCompletion() }
+    }
+    func toggleNotifications() {
+        if notificationsEnabled {
+            notificationsEnabled = false
+            UserDefaults.standard.set(false, forKey: "timerNotifications")
+            return
+        }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
+            DispatchQueue.main.async {
+                self?.notificationsEnabled = granted
+                UserDefaults.standard.set(granted, forKey: "timerNotifications")
+            }
+        }
+    }
+    private func alertCompletion() {
+        NSSound.beep()
+        guard notificationsEnabled else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Таймер"
+        content.body = "Время вышло"
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 }
