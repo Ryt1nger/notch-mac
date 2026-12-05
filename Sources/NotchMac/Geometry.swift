@@ -52,11 +52,12 @@ struct NotchShape: Shape {
 }
 enum NotchMode { case idle, active, expanded }
 enum NotchTab: String, CaseIterable {
-    case home, media, files, settings
+    case home, media, timer, files, settings
     var icon: String {
         switch self {
         case .home: return "house"
         case .media: return "music.note"
+        case .timer: return "timer"
         case .files: return "tray"
         case .settings: return "gearshape"
         }
@@ -65,6 +66,7 @@ enum NotchTab: String, CaseIterable {
         switch self {
         case .home: return "Главная"
         case .media: return "Музыка"
+        case .timer: return "Таймер"
         case .files: return "Файлы"
         case .settings: return "Настройки"
         }

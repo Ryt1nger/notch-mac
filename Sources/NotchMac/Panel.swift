@@ -66,7 +66,7 @@ final class NotchController {
     private func target(for mode: NotchMode) -> CGRect {
         switch mode {
         case .idle: return geometry.frame(width: geometry.width, height: geometry.height)
-        case .active: return geometry.frame(width: geometry.width + state.activeExtra, height: geometry.height)
+        case .active: return geometry.frame(width: geometry.width + (state.countdown.isActive ? max(144, state.activeExtra) : state.activeExtra), height: geometry.height)
         case .expanded: return geometry.frame(width: state.expandedWidth, height: state.expandedHeight)
         }
     }
@@ -80,7 +80,7 @@ final class NotchController {
         let inside = contains(mouse, in: panel.frame)
         if inside { lastInside = now }
         let hover = inside || (previousMode == .expanded && now.timeIntervalSince(lastInside) < state.collapseDelay)
-        let mode: NotchMode = state.pinned || hover ? .expanded : (media.track?.playing == true ? .active : .idle)
+        let mode: NotchMode = state.pinned || hover ? .expanded : ((media.track?.playing == true || state.countdown.isActive) ? .active : .idle)
         let desired = target(for: mode)
         if desired != to {
             from = panel.frame; to = desired; started = now
@@ -96,7 +96,7 @@ final class NotchController {
         if mode != previousMode || (mode == .expanded && progress >= 0.72) {
             previousMode = mode
             let visible: NotchMode = mode == .expanded && progress < 0.72
-                ? (media.track?.playing == true ? .active : .idle) : mode
+                ? ((media.track?.playing == true || state.countdown.isActive) ? .active : .idle) : mode
             if state.mode != visible { state.mode = visible }
         } else if mode != .expanded && state.mode != mode { state.mode = mode }
         panel.ignoresMouseEvents = !contains(mouse, in: panel.frame)
