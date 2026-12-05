@@ -4,9 +4,11 @@
 <key>CFBundleExecutable</key><string>NotchMac</string>
 <key>CFBundleIdentifier</key><string>com.ryt1nger.notchmac</string>
 <key>CFBundleName</key><string>Notch</string>
+<key>CFBundleDisplayName</key><string>Notch</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.1.1</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>NSAppleEventsUsageDescription</key><string>Notch reads playback status from your Yandex Music browser tab when enabled.</string>

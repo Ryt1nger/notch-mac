@@ -1,4 +1,4 @@
-# Notch Mac · 0.1.0
+# Notch Mac · 0.1.1
 
 Нативный Dynamic Notch для MacBook Air M2, macOS 13+. SwiftUI и AppKit, с встраиваемым MediaRemote Adapter (BSD-3-Clause). Приложение-агент: без Dock и Cmd+Tab, управление через меню в строке состояния.
 
@@ -33,3 +33,9 @@
 ## Проверка
 
 swift test; bash scripts/build.sh. GitHub Actions собирает приложение на macOS и публикует ZIP. Сборка ad-hoc signed, без notarization. Проверить на физическом MacBook: точное совпадение плеч, hover, меню, файлы, музыка и отсутствие Dock. Автозапуск можно включить через меню Notch → «Запускать при входе». Для стабильного автозапуска поместите Notch.app в Applications.
+
+## Диагностика запуска (macOS 26)
+
+DMG содержит Notch.app и ссылку Applications. Установка: перенести приложение в Applications, извлечь образ. Сборка ad-hoc, не notarized; DMG не заменяет Developer ID. Не отключайте SIP/Gatekeeper. При обычном отказе macOS используйте штатное «Всё равно открыть» для проверенной сборки.
+
+Если скачанная сборка зависает еще до main, можно проверить локальную сборку без Homebrew: `bash scripts/build.sh --without-media` (интерфейс без нативного адаптера), либо `bash scripts/build.sh --reuse-adapter "$HOME/Desktop/Notch.app"` при наличии старой проверенной сборки с адаптером. Оригинальная копия не изменяется. `dist/Notch.app/Contents/MacOS/NotchMac --check-launch` проверяет достижение main; `bash scripts/smoke.sh` проверяет также инициализацию GUI. Не запускайте тест одновременно с другой копией Notch. Приложение пишет этапы запуска в stderr. CI использует ARM64 macOS 26. Проверка на конкретном физическом устройстве всё равно обязательна.

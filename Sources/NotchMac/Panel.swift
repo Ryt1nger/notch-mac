@@ -37,6 +37,7 @@ final class NotchController {
         panel.isReleasedWhenClosed = false
         panel.contentView = NSHostingView(rootView: NotchView(state: state, media: media))
         panel.setFrame(initial, display: true)
+        panel.ignoresMouseEvents = true
         panel.orderFrontRegardless()
         from = initial; to = initial
         let t = Timer(timeInterval: 1.0/30, repeats: true) { [weak self] _ in self?.tick() }
@@ -78,7 +79,7 @@ final class NotchController {
         let now = Date(), mouse = NSEvent.mouseLocation
         let inside = contains(mouse, in: panel.frame)
         if inside { lastInside = now }
-        let hover = inside || (state.mode == .expanded && now.timeIntervalSince(lastInside) < state.collapseDelay)
+        let hover = inside || (previousMode == .expanded && now.timeIntervalSince(lastInside) < state.collapseDelay)
         let mode: NotchMode = state.pinned || hover ? .expanded : (media.track?.playing == true ? .active : .idle)
         let desired = target(for: mode)
         if desired != to {

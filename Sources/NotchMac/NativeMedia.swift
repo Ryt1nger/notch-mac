@@ -5,7 +5,9 @@ import Foundation
 enum NativeMedia {
     private static var resources: URL? { Bundle.main.resourceURL }
     private static var script: URL? { resources?.appendingPathComponent("mediaremote-adapter.pl") }
-    private static var framework: URL? { resources?.appendingPathComponent("MediaRemoteAdapter.framework") }
+    private static var framework: URL? {
+        Bundle.main.privateFrameworksURL?.appendingPathComponent("MediaRemoteAdapter.framework")
+    }
     static var available: Bool {
         guard let script, let framework else { return false }
         return FileManager.default.fileExists(atPath: script.path) && FileManager.default.fileExists(atPath: framework.path)

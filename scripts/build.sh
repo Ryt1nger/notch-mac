@@ -1,26 +1,54 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-command -v cmake >/dev/null || { echo "Install CMake: brew install cmake"; exit 1; }
-PIN=9e9dcbe4f05e322a35e818c256b3e960c3a74f28
-ADAPTER="$PWD/.build/mediaremote-source"
-mkdir -p "$ADAPTER"
-if [ ! -d "$ADAPTER/.git" ]; then git -C "$ADAPTER" init -q; fi
-if ! git -C "$ADAPTER" cat-file -e "$PIN^{commit}" 2>/dev/null; then
-  git -C "$ADAPTER" fetch --depth 1 https://github.com/ungive/mediaremote-adapter.git "$PIN"
-fi
-git -C "$ADAPTER" checkout --detach "$PIN"
-cmake -S "$ADAPTER" -B "$PWD/.build/mediaremote-cmake" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$PWD/.build/mediaremote-cmake" --config Release --target MediaRemoteAdapter
+mode="${1:-}"
+case "$mode" in
+  ""|--without-media) ;;
+  --reuse-adapter) test "$#" -eq 2 || { echo "Usage: $0 --reuse-adapter /path/Notch.app"; exit 2; };;
+  *) echo "Unknown option: $mode"; exit 2;;
+esac
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/NotchMac"
-APP="dist/Notch.app"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p dist
+stage="$(mktemp -d "$PWD/dist/.build.XXXXXX")"
+trap 'rm -rf "$stage"' EXIT
+APP="$stage/Notch.app"
+R="$APP/Contents/Resources"
+F="$APP/Contents/Frameworks"
+mkdir -p "$APP/Contents/MacOS" "$R" "$F"
 cp "$BIN" "$APP/Contents/MacOS/NotchMac"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-ditto ".build/mediaremote-cmake/MediaRemoteAdapter.framework" "$APP/Contents/Resources/MediaRemoteAdapter.framework"
-cp "$ADAPTER/bin/mediaremote-adapter.pl" "$APP/Contents/Resources/"
-cp "$ADAPTER/LICENSE" "$APP/Contents/Resources/MediaRemoteAdapter-LICENSE.txt"
-codesign --force --deep --sign - "$APP"
-codesign --verify --deep --strict "$APP"
-echo "Built $APP"
+if [ "$mode" = "--reuse-adapter" ]; then
+  old="$2"
+  codesign --verify --deep --strict "$old"
+  oldF="$old/Contents/Frameworks/MediaRemoteAdapter.framework"
+  if [ ! -d "$oldF" ]; then oldF="$old/Contents/Resources/MediaRemoteAdapter.framework"; fi
+  ditto "$oldF" "$F/MediaRemoteAdapter.framework"
+  cp "$old/Contents/Resources/mediaremote-adapter.pl" "$R/"
+  cp "$old/Contents/Resources/MediaRemoteAdapter-LICENSE.txt" "$R/"
+elif [ "$mode" != "--without-media" ]; then
+  command -v cmake >/dev/null || { echo "CMake required for full build; --without-media builds a diagnostic app with no native media, or use --reuse-adapter with a verified previous bundle."; exit 1; }
+  PIN=9e9dcbe4f05e322a35e818c256b3e960c3a74f28
+  ADAPTER="$PWD/.build/mediaremote-source"
+  mkdir -p "$ADAPTER"
+  if [ ! -d "$ADAPTER/.git" ]; then git -C "$ADAPTER" init -q; fi
+  if ! git -C "$ADAPTER" cat-file -e "$PIN^{commit}" 2>/dev/null; then
+    git -C "$ADAPTER" fetch --depth 1 https://github.com/ungive/mediaremote-adapter.git "$PIN"
+  fi
+  git -C "$ADAPTER" checkout --detach "$PIN"
+  cmake -S "$ADAPTER" -B "$PWD/.build/mediaremote-cmake" -DCMAKE_BUILD_TYPE=Release
+  cmake --build "$PWD/.build/mediaremote-cmake" --config Release --target MediaRemoteAdapter
+  ditto ".build/mediaremote-cmake/MediaRemoteAdapter.framework" "$F/MediaRemoteAdapter.framework"
+  cp "$ADAPTER/bin/mediaremote-adapter.pl" "$R/"
+  cp "$ADAPTER/LICENSE" "$R/MediaRemoteAdapter-LICENSE.txt"
+fi
+if [ -d "$F/MediaRemoteAdapter.framework" ]; then
+  codesign --force --sign - "$F/MediaRemoteAdapter.framework"
+fi
+codesign --force --sign - "$APP"
+codesign --verify --deep --strict --verbose=2 "$APP"
+plutil -lint "$APP/Contents/Info.plist"
+file "$APP/Contents/MacOS/NotchMac"
+rm -rf dist/Notch.app
+mv "$APP" dist/Notch.app
+echo "Built dist/Notch.app"

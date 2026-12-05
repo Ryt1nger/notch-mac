@@ -3,24 +3,31 @@ on:
   push:
     branches: [main, "feature/**"]
   pull_request:
+  workflow_dispatch:
+concurrency:
+  group: notch-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: swift --version
+      - run: sw_vers && uname -m && swift --version
       - run: swift test
       - run: cmake --version || brew install cmake
       - run: bash scripts/build.sh
       - run: /usr/libexec/PlistBuddy -c 'Print :LSUIElement' dist/Notch.app/Contents/Info.plist | grep -q true
-      - run: ditto -c -k --keepParent dist/Notch.app dist/Notch.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Notch-macOS
-          path: dist/Notch.zip
+      - run: bash scripts/smoke.sh
       - run: bash scripts/dmg.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Notch-DMG
           path: dist/Notch.dmg
+          if-no-files-found: error
+      - run: ditto -c -k --keepParent dist/Notch.app dist/Notch.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Notch-macOS
+          path: dist/Notch.zip
           if-no-files-found: error
