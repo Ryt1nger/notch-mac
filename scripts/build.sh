@@ -23,9 +23,11 @@ if [ "$mode" = "--reuse-adapter" ]; then
   codesign --verify --deep --strict "$old"
   oldF="$old/Contents/Frameworks/MediaRemoteAdapter.framework"
   if [ ! -d "$oldF" ]; then oldF="$old/Contents/Resources/MediaRemoteAdapter.framework"; fi
-  ditto "$oldF" "$F/MediaRemoteAdapter.framework"
-  cp "$old/Contents/Resources/mediaremote-adapter.pl" "$R/"
-  cp "$old/Contents/Resources/MediaRemoteAdapter-LICENSE.txt" "$R/"
+  # Reusing a previously downloaded bundle must not carry its quarantine or
+  # provenance metadata into a newly built and newly signed application.
+  ditto --noextattr --noqtn "$oldF" "$F/MediaRemoteAdapter.framework"
+  cp -X "$old/Contents/Resources/mediaremote-adapter.pl" "$R/"
+  cp -X "$old/Contents/Resources/MediaRemoteAdapter-LICENSE.txt" "$R/"
 elif [ "$mode" != "--without-media" ]; then
   command -v cmake >/dev/null || { echo "CMake required for full build; --without-media builds a diagnostic app with no native media, or use --reuse-adapter with a verified previous bundle."; exit 1; }
   PIN=9e9dcbe4f05e322a35e818c256b3e960c3a74f28
@@ -38,9 +40,17 @@ elif [ "$mode" != "--without-media" ]; then
   git -C "$ADAPTER" checkout --detach "$PIN"
   cmake -S "$ADAPTER" -B "$PWD/.build/mediaremote-cmake" -DCMAKE_BUILD_TYPE=Release
   cmake --build "$PWD/.build/mediaremote-cmake" --config Release --target MediaRemoteAdapter
-  ditto ".build/mediaremote-cmake/MediaRemoteAdapter.framework" "$F/MediaRemoteAdapter.framework"
-  cp "$ADAPTER/bin/mediaremote-adapter.pl" "$R/"
-  cp "$ADAPTER/LICENSE" "$R/MediaRemoteAdapter-LICENSE.txt"
+  ditto --noextattr --noqtn ".build/mediaremote-cmake/MediaRemoteAdapter.framework" "$F/MediaRemoteAdapter.framework"
+  cp -X "$ADAPTER/bin/mediaremote-adapter.pl" "$R/"
+  cp -X "$ADAPTER/LICENSE" "$R/MediaRemoteAdapter-LICENSE.txt"
+fi
+# `cp`/`ditto` can still derive a fresh quarantine attribute from a quarantined
+# source on recent macOS releases. A local build must not inherit that download
+# decision; signing and Gatekeeper assessment happen independently below.
+xattr -dr com.apple.quarantine "$APP"
+if xattr -lr "$APP" | grep -q 'com.apple.quarantine'; then
+  echo "Quarantine metadata remained in staged application"
+  exit 1
 fi
 if [ -d "$F/MediaRemoteAdapter.framework" ]; then
   codesign --force --sign - "$F/MediaRemoteAdapter.framework"

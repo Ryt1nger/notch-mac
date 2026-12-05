@@ -35,6 +35,10 @@ final class MediaStore: ObservableObject {
     private var busy = false
     private let queue = DispatchQueue(label: "notch.music")
     private var source: Browser?
+    private static let musicBundleIdentifiers = [
+        "ru.yandex.desktop.music",
+        "com.yandex.desktop.music"
+    ]
     enum Browser: String {
         case chrome = "Google Chrome", safari = "Safari"
         var id: String { self == .chrome ? "com.google.Chrome" : "com.apple.Safari" }
@@ -177,6 +181,23 @@ final class MediaStore: ObservableObject {
         if let app = NSWorkspace.shared.runningApplications.first(where: { ($0.localizedName ?? "").lowercased().contains("яндекс музыка") || ($0.localizedName ?? "").lowercased().contains("yandex music") }) {
             app.activate(); return
         }
+        let workspace = NSWorkspace.shared
+        if let appURL = Self.musicBundleIdentifiers.compactMap({ workspace.urlForApplication(withBundleIdentifier: $0) }).first
+            ?? Self.installedMusicApplicationURL() {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            workspace.openApplication(at: appURL, configuration: configuration)
+            return
+        }
         if let url = URL(string: "https://music.yandex.ru/") { NSWorkspace.shared.open(url) }
+    }
+
+    private static func installedMusicApplicationURL() -> URL? {
+        let homeApplications = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
+        let folders = [homeApplications, URL(fileURLWithPath: "/Applications", isDirectory: true)]
+        let names = ["Yandex Music.app", "Яндекс Музыка.app"]
+        return folders.lazy.flatMap { folder in
+            names.lazy.map { folder.appendingPathComponent($0, isDirectory: true) }
+        }.first { FileManager.default.fileExists(atPath: $0.path) }
     }
 }
