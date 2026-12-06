@@ -19,6 +19,8 @@ final class NotchController {
     private var to: CGRect = .zero
     private var started = Date.distantPast
     private var previousMode: NotchMode = .idle
+    private var desktopBlocked = false
+    private var lockScreen: LockScreenCoordinator?
 
     init(state: NotchState, media: MediaStore, screen: NSScreen) {
         self.state = state; self.media = media
@@ -44,6 +46,9 @@ final class NotchController {
         RunLoop.main.add(t, forMode: .common)
         timer = t
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.updateScreen() }
+        lockScreen = LockScreenCoordinator(state: state, media: media) { [weak self] blocked in
+            self?.setDesktopBlocked(blocked)
+        }
     }
     deinit {
         timer?.invalidate()
@@ -75,7 +80,26 @@ final class NotchController {
         let local = CGPoint(x: point.x-frame.minX, y: max(0, frame.maxY-point.y))
         return NotchShape().path(in: CGRect(origin: .zero, size: frame.size)).contains(local)
     }
+    private func setDesktopBlocked(_ blocked: Bool) {
+        guard desktopBlocked != blocked else { return }
+        desktopBlocked = blocked
+        state.pinned = false
+        lastInside = .distantPast
+        state.mode = .idle
+        previousMode = .idle
+        let frame = target(for: .idle)
+        from = frame; to = frame; started = .distantPast
+        panel.ignoresMouseEvents = true
+        if blocked {
+            panel.orderOut(nil)
+        } else {
+            panel.setFrame(frame, display: true)
+            panel.orderFrontRegardless()
+        }
+    }
+
     private func tick() {
+        guard !desktopBlocked else { return }
         let now = Date(), mouse = NSEvent.mouseLocation
         let inside = contains(mouse, in: panel.frame)
         if inside { lastInside = now }

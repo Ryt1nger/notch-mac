@@ -76,17 +76,8 @@ private struct LockScreenClock: View {
                     .foregroundStyle(Color.white.opacity(0.68))
                     .lineLimit(1)
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(context.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
-                        .font(.system(size: size, weight: .heavy, design: .rounded))
-                        .monospacedDigit()
-                        .tracking(-1.6)
-                        .foregroundStyle(LinearGradient(stops: [
-                            .init(color: Color(white: 0.93), location: 0),
-                            .init(color: Color(white: 0.54), location: 0.42),
-                            .init(color: Color(white: 0.76), location: 0.57),
-                            .init(color: Color(white: 0.96), location: 1)
-                        ], startPoint: .top, endPoint: .bottom))
-                        .lineLimit(1).minimumScaleFactor(0.55)
+                    GlassClockDigits(text: context.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)), size: size)
+                        .accessibilityLabel(context.date.formatted(.dateTime.hour().minute()))
                     Text(context.date.formatted(.dateTime.second(.twoDigits)))
                         .font(.system(size: max(10, size * 0.31), weight: .medium, design: .rounded))
                         .foregroundStyle(Color.white.opacity(0.32))
