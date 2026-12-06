@@ -228,6 +228,7 @@ struct NotchView: View {
                 setting("Задержка закрытия", $state.collapseDelay, 0...1.5, suffix: "с")
                 Button("Сбросить размеры") { state.resetSizes() }.buttonStyle(.plain).foregroundStyle(.cyan).font(.system(size: 11))
                 Toggle("Веб-интеграция музыки", isOn: $media.enabled).toggleStyle(.switch).controlSize(.small)
+                LockScreenSettings()
             }.padding(.horizontal, 6)
         }
     }
