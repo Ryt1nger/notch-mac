@@ -16,7 +16,9 @@ jobs:
       - run: sw_vers && uname -m && swift --version
       - run: swift test
       - run: cmake --version || brew install cmake
-      - run: bash scripts/build.sh
+      - run: for file in Browser/*.js; do node --check "$file"; done
+      - run: NOTCH_WITH_BROWSER=1 bash scripts/build.sh
+      - run: bash scripts/smoke-browser.sh
       - run: /usr/libexec/PlistBuddy -c 'Print :LSUIElement' dist/Notch.app/Contents/Info.plist | grep -q true
       - run: bash scripts/smoke.sh
       - run: bash scripts/dmg.sh

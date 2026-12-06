@@ -4,7 +4,9 @@ const path = require('node:path');
 const fs = require('node:fs');
 app.setName('Notch Browser');
 app.setPath('userData', path.join(app.getPath('appData'), 'Notch Browser'));
-const home = 'https://www.google.com/';
+let home = 'https://www.google.com/';
+const smoke = process.argv.includes('--notch-browser-smoke');
+if(smoke) app.setPath('userData', fs.mkdtempSync(path.join(app.getPath('temp'), 'notch-browser-smoke-')));
 const stateFile = path.join(app.getPath('userData'), 'tabs.json');
 const parent = Number(process.argv.find(s => s.startsWith('--notch-parent='))?.split('=')[1]);
 let win, current, tabs = [], serial = 0, quitting = false;
@@ -83,7 +85,7 @@ function init() {
   const urls=Array.isArray(restored?.urls)?restored.urls.filter(u=>httpURL(u)).slice(0,30):[];
   if(urls.length){for(const u of urls)create(u,false);select(tabs[Math.min(tabs.length-1,Math.max(0,Number(restored.index)||0))]);}else create();
   win.loadFile(path.join(__dirname,'index.html'));
-  win.once('ready-to-show',show);
+  if(!smoke)win.once('ready-to-show',show);
   Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'Notch Browser',submenu:[{role:'quit'}]},{label:'Правка',submenu:[{role:'undo'},{role:'redo'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}]));
 }
 ipcMain.on('browser:command',(e,command,value)=>{
@@ -103,6 +105,21 @@ ipcMain.on('browser:command',(e,command,value)=>{
 if(!app.requestSingleInstanceLock()){app.quit();}else{
   app.on('second-instance',show);app.on('activate',show);
   app.on('before-quit',()=>{quitting=true;save();});
-  app.whenReady().then(init);
+  app.whenReady().then(async()=>{
+    if(!smoke){init();return;}
+    const server=require('node:http').createServer((_req,res)=>{res.writeHead(200,{'Content-Type':'text/html'});res.end('<title>Notch Chromium Smoke</title><p>OK</p>');});
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    home='http://127.0.0.1:'+server.address().port+'/';
+    init();
+    const wc=current.view.webContents;
+    function finish(code){
+      console.log(code===0?'Notch browser smoke passed':'Notch browser smoke failed');
+      server.close();app.exit(code);
+    }
+    const check=()=>{if(wc.getTitle()==='Notch Chromium Smoke'&&wc.getURL()===home){finish(0);}};
+    wc.on('did-finish-load',check);
+    check();
+    setTimeout(()=>finish(1),20000).unref();
+  }).catch(err=>{console.error(err);app.exit(1);});
   if(Number.isSafeInteger(parent)&&parent>1)setInterval(()=>{try{process.kill(parent,0);}catch{app.quit();}},3000).unref();
 }
