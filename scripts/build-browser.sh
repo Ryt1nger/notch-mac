@@ -13,7 +13,7 @@ if [ ! -f "$cache/$asset" ]; then
 fi
 curl --fail --location --retry 3 "$base/SHASUMS256.txt" -o "$cache/SHASUMS256.txt"
 # Accept both text and binary checksum records and CRLF manifests.
-expected="$(awk -v asset="$asset" '{ name=$2; sub(/^\\*/, "", name); sub(/\\r$/, "", name); if (name==asset) print $1 }' "$cache/SHASUMS256.txt")"
+expected="$(awk -v asset="$asset" '{ name=$2; if(substr(name,1,1)=="*") name=substr(name,2); if(substr(name,length(name),1)==sprintf("%c",13)) name=substr(name,1,length(name)-1); if(name==asset) print $1 }' "$cache/SHASUMS256.txt")
 if ! [[ "$expected" =~ ^[0-9a-fA-F]{64}$ ]]; then
   echo "Missing or ambiguous SHA-256 for $asset" >&2
   exit 1
