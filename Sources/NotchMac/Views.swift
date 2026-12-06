@@ -38,7 +38,8 @@ struct NotchView: View {
                 HStack(spacing: 10) { nav(.home); nav(.media); nav(.timer) }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Color.clear.frame(width: state.notchWidth)
-                HStack(spacing: 16) {
+                HStack(spacing: 10) {
+                    iconButton("globe", label: "Открыть браузер") { BrowserLauncher.shared.open() }
                     nav(.files); nav(.settings)
                     iconButton(state.pinned ? "pin.fill" : "pin", label: "Закрепить") { state.pinned.toggle() }
                         .foregroundStyle(state.pinned ? .white : .secondary)

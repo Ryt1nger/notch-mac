@@ -70,19 +70,22 @@ private struct LockScreenClock: View {
     let size: CGFloat
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            VStack(alignment: .leading, spacing: 1) {
-                Text(context.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.68))
-                    .lineLimit(1)
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
+            HStack(alignment: .bottom, spacing: 4) {
+                VStack(alignment: .center, spacing: 3) {
+                    Text(context.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.82))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .frame(maxWidth: size * 3)
                     GlassClockDigits(text: context.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)), size: size)
                         .accessibilityLabel(context.date.formatted(.dateTime.hour().minute()))
-                    Text(context.date.formatted(.dateTime.second(.twoDigits)))
-                        .font(.system(size: max(10, size * 0.31), weight: .medium, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.32))
-                        .monospacedDigit()
                 }
+                Text(context.date.formatted(.dateTime.second(.twoDigits)))
+                    .font(.system(size: max(10, size * 0.31), weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .monospacedDigit()
+                    .padding(.bottom, 3)
             }
         }
     }
