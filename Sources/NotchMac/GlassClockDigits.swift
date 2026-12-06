@@ -17,9 +17,9 @@ struct ClockGlyphs: Shape {
         let attributes: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): ctFont
         ]
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes) as CFAttributedString)
         let outline = CGMutablePath()
-        for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+        for run in (CTLineGetGlyphRuns(line) as? [CTRun] ?? []) {
             let count = CTRunGetGlyphCount(run)
             guard count > 0 else { continue }
             var glyphs = Array(repeating: CGGlyph(0), count: count)
@@ -56,7 +56,6 @@ struct GlassClockDigits: View {
             } else if #available(macOS 26.0, *) {
                 Color.clear
                     .glassEffect(.regular.tint(.white.opacity(0.28)), in: glyphs)
-                    .overlay { glyphs.stroke(Color.white.opacity(0.20), lineWidth: 0.35) }
             } else {
                 glyphs.fill(.regularMaterial)
                     .overlay { glyphs.fill(Color.white.opacity(0.20)) }

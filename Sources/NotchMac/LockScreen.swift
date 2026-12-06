@@ -64,7 +64,12 @@ final class LockScreenCoordinator {
             self?.refresh()
         }
         observe(workspace, NSWorkspace.sessionDidResignActiveNotification) { [weak self] in self?.refresh() }
-        observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { [weak self] in self?.refresh() }
+        observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { [weak self] in
+            if (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool != true {
+                self?.notifiedLocked = false
+            }
+            self?.refresh()
+        }
         let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.refresh() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -95,8 +100,8 @@ final class LockScreenCoordinator {
             onBlocked(blocked)
         }
         let d = UserDefaults.standard
-        guard locked, onConsole == true, loginDone == true, !displaySleeping,
-              d.bool(forKey: "lockScreen.enabled"),
+        guard LockScreenVisibility.allows(locked: locked, onConsole: onConsole, loginDone: loginDone,
+                                          displaySleeping: displaySleeping, enabled: d.bool(forKey: "lockScreen.enabled")),
               let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) else {
             panel?.orderOut(nil)
             return
@@ -140,6 +145,12 @@ final class LockScreenCoordinator {
         guard let panel else { return }
         if panel.frame != frame { panel.setFrame(frame, display: true) }
         if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+}
+
+enum LockScreenVisibility {
+    static func allows(locked: Bool, onConsole: Bool?, loginDone: Bool?, displaySleeping: Bool, enabled: Bool) -> Bool {
+        locked && onConsole == true && loginDone == true && !displaySleeping && enabled
     }
 }
 
