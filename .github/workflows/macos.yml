@@ -16,6 +16,8 @@ jobs:
       - run: sw_vers && uname -m && swift --version
       - run: swift test
       - run: cmake --version || brew install cmake
+      - run: for file in scripts/*.sh; do bash -n "$file"; done
+      - run: python3 scripts/verify-browser-archive.py --self-test
       - run: for file in Browser/*.js; do node --check "$file"; done
       - run: NOTCH_WITH_BROWSER=1 bash scripts/build.sh
       - run: bash scripts/smoke-browser.sh

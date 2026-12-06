@@ -12,18 +12,8 @@ if [ ! -f "$cache/$asset" ]; then
   mv "$cache/$asset.part" "$cache/$asset"
 fi
 curl --fail --location --retry 3 "$base/SHASUMS256.txt" -o "$cache/SHASUMS256.txt"
-# Accept both text and binary checksum records and CRLF manifests.
-expected="$(awk -v asset="$asset" '{ name=$2; if(substr(name,1,1)=="*") name=substr(name,2); if(substr(name,length(name),1)==sprintf("%c",13)) name=substr(name,1,length(name)-1); if(name==asset) print $1 }' "$cache/SHASUMS256.txt")
-if ! [[ "$expected" =~ ^[0-9a-fA-F]{64}$ ]]; then
-  echo "Missing or ambiguous SHA-256 for $asset" >&2
-  exit 1
-fi
-actual="$(shasum -a 256 "$cache/$asset" | awk '{print $1}')"
-if [ "$actual" != "$expected" ]; then
-  echo "SHA-256 mismatch for $asset" >&2
-  exit 1
-fi
-echo "Verified Chromium archive SHA-256: $actual"
+# Accept the upstream checksum manifest in text or binary-marker format.
+python3 scripts/verify-browser-archive.py "$cache/SHASUMS256.txt" "$cache/$asset"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 ditto -x -k "$cache/$asset" "$tmp"
