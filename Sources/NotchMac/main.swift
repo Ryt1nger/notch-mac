@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
         loginItem = login
+        let browser = NSMenuItem(title: "Открыть браузер Notch", action: #selector(openBrowser), keyEquivalent: "")
+        browser.target = self; menu.addItem(browser)
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Выйти из Notch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp; menu.addItem(quit)
@@ -46,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
     }
+    @objc private func openBrowser() { BrowserLauncher.shared.open() }
     @objc private func openSettings() { controller?.showSettings() }
     @objc private func toggleLogin() {
         do {

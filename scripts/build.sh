@@ -55,6 +55,9 @@ fi
 if [ -d "$F/MediaRemoteAdapter.framework" ]; then
   codesign --force --sign - "$F/MediaRemoteAdapter.framework"
 fi
+if [ "${NOTCH_WITH_BROWSER:-0}" = "1" ]; then
+  bash scripts/build-browser.sh "$APP/Contents/Helpers"
+fi
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 plutil -lint "$APP/Contents/Info.plist"
