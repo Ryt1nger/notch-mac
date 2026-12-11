@@ -1,5 +1,5 @@
 'use strict';
-const {app, BrowserWindow, WebContentsView, ipcMain, session, Menu, dialog} = require('electron');
+const {app, BrowserWindow, WebContentsView, ipcMain, session, Menu, dialog, shell} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 app.setName('Notch Browser');
@@ -11,6 +11,7 @@ const stateFile = path.join(app.getPath('userData'), 'tabs.json');
 const parent = Number(process.argv.find(s => s.startsWith('--notch-parent='))?.split('=')[1]);
 let win, current, tabs = [], serial = 0, quitting = false;
 const chromeHeight = 83;
+let downloads, downloadsVisible = false;
 const partition = 'persist:notch-browser';
 function httpURL(value) {
   try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password ? u.href : null; } catch { return null; }
@@ -32,7 +33,7 @@ function notify() {
 function layout() {
   if (!win || !current) return;
   const [width,height] = win.getContentSize();
-  current.view.setBounds({x:0,y:chromeHeight,width,height:Math.max(1,height-chromeHeight)});
+  current.view.setBounds({x:0,y:chromeHeight,width:Math.max(1,width-(downloadsVisible?Math.min(340,Math.floor(width*.55)):0)),height:Math.max(1,height-chromeHeight)});
 }
 function select(t) {
   if (!t || !win) return;
@@ -72,13 +73,14 @@ function init() {
   win.on('resize',layout);
   win.on('close',e=>{if(!quitting){e.preventDefault();save();win.hide();}});
   win.on('closed',()=>{for(const t of tabs)t.view.webContents.close();tabs=[];current=null;win=null;});
-  win.webContents.on('did-finish-load',notify);
+  win.webContents.on('did-finish-load',()=>{notify();downloads?.publish();});
   const ses=session.fromPartition(partition);
   ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
   ses.setPermissionCheckHandler(()=>false);
-  ses.on('will-download',(event,item)=>{
-    event.preventDefault();
-    if(win)dialog.showMessageBox(win,{type:'info',message:'Загрузки файлов пока не поддерживаются в Notch Browser.'});
+  downloads = require('./downloads').createDownloads({
+    app, shell, session:ses, smoke,
+    send: rows=>{if(win&&!win.isDestroyed())win.webContents.send('browser:downloads',rows);},
+    started:()=>{if(!smoke&&win?.isVisible()){downloadsVisible=true;layout();win.webContents.send('browser:downloads-visible',true);}},
   });
   let restored;
   try { restored=JSON.parse(fs.readFileSync(stateFile,'utf8')); }catch{}
@@ -92,7 +94,9 @@ ipcMain.on('browser:command',(e,command,value)=>{
   if(!validSender(e))return;
   const wc=current?.view.webContents;
   switch(command){
-    case 'state':notify();break;
+    case 'state':notify();downloads?.publish();break;
+    case 'downloads':downloadsVisible=!downloadsVisible;layout();win.webContents.send('browser:downloads-visible',downloadsVisible);downloads?.publish();break;
+    case 'download-action':if(value&&typeof value==='object')downloads?.action(value.id,value.action);break;
     case 'new':create();break;
     case 'select':select(tabs.find(t=>t.id===value));break;
     case 'close':closeTab(tabs.find(t=>t.id===value));break;
@@ -104,10 +108,14 @@ ipcMain.on('browser:command',(e,command,value)=>{
 });
 if(!app.requestSingleInstanceLock()){app.quit();}else{
   app.on('second-instance',show);app.on('activate',show);
-  app.on('before-quit',()=>{quitting=true;save();});
+  app.on('before-quit',()=>{quitting=true;save();downloads?.persist();});
   app.whenReady().then(async()=>{
     if(!smoke){init();return;}
-    const server=require('node:http').createServer((_req,res)=>{res.writeHead(200,{'Content-Type':'text/html'});res.end('<title>Notch Chromium Smoke</title><p>OK</p>');});
+    const payload=Buffer.from('Notch download smoke test');
+    const server=require('node:http').createServer((req,res)=>{
+      if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="notch-smoke.txt"','Content-Length':payload.length});res.end(payload);return;}
+      res.writeHead(200,{'Content-Type':'text/html'});res.end('<title>Notch Chromium Smoke</title><p>OK</p>');
+    });
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     home='http://127.0.0.1:'+server.address().port+'/';
     init();
@@ -116,7 +124,18 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
       console.log(code===0?'Notch browser smoke passed':'Notch browser smoke failed');
       server.close();app.exit(code);
     }
-    const check=()=>{if(wc.getTitle()==='Notch Chromium Smoke'&&wc.getURL()===home){finish(0);}};
+    let requested=false;
+    const check=()=>{
+      if(requested||wc.getTitle()!=='Notch Chromium Smoke'||wc.getURL()!==home)return;
+      requested=true;
+      downloads.onComplete=(record)=>{
+        try{
+          if(record.status!=='completed'||!fs.readFileSync(record.path).equals(payload))throw Error('download bytes mismatch');
+          console.log('Notch download smoke passed');finish(0);
+        }catch(error){console.error(error);finish(1);}
+      };
+      wc.downloadURL(home+'download');
+    };
     wc.on('did-finish-load',check);
     check();
     setTimeout(()=>finish(1),20000).unref();
