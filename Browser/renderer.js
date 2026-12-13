@@ -34,7 +34,10 @@ window.browser.onDownloads(rows=>{
     if(r.status==='progressing')button('Пауза','pause');
     if(['paused','interrupted'].includes(r.status)&&r.canResume)button('Продолжить','resume');
     if(['progressing','paused','interrupted'].includes(r.status))button('Отмена','cancel');
-    else{if(r.status==='completed')button('В Finder','reveal');button('Убрать из списка','forget');}
+    else{if(r.status==='completed'){if(r.canPreview)button('Открыть','preview');button('В Finder','reveal');}button('Убрать из списка','forget');}
     row.append(actions);list.append(row);
   }
 });
+
+$('open-media').onclick=()=>send('open-media');
+document.addEventListener('keydown',e=>{if(e.metaKey&&e.key==='o'){e.preventDefault();send('open-media');}});

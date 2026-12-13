@@ -1,7 +1,9 @@
 'use strict';
-const {app, BrowserWindow, WebContentsView, ipcMain, session, Menu, dialog, shell} = require('electron');
+const {app, BrowserWindow, WebContentsView, ipcMain, session, Menu, dialog, shell, protocol} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const {registerMediaScheme,createMediaViewer,extensions}=require('./media-viewer');
+registerMediaScheme(protocol);
 app.setName('Notch Browser');
 app.setPath('userData', path.join(app.getPath('appData'), 'Notch Browser'));
 let home = 'https://www.google.com/';
@@ -11,7 +13,7 @@ const stateFile = path.join(app.getPath('userData'), 'tabs.json');
 const parent = Number(process.argv.find(s => s.startsWith('--notch-parent='))?.split('=')[1]);
 let win, current, tabs = [], serial = 0, quitting = false;
 const chromeHeight = 83;
-let downloads, downloadsVisible = false;
+let downloads, downloadsVisible = false, mediaViewer;
 const partition = 'persist:notch-browser';
 function httpURL(value) {
   try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password ? u.href : null; } catch { return null; }
@@ -24,11 +26,11 @@ function address(value) {
   return 'https://www.google.com/search?q=' + encodeURIComponent(s);
 }
 function save() {
-  try { fs.mkdirSync(path.dirname(stateFile), {recursive:true}); fs.writeFileSync(stateFile, JSON.stringify({urls:tabs.map(t=>httpURL(t.view.webContents.getURL()) || t.url || home), index:tabs.indexOf(current)}), {mode:0o600}); } catch {}
+  try { fs.mkdirSync(path.dirname(stateFile), {recursive:true}); fs.writeFileSync(stateFile, JSON.stringify({urls:tabs.filter(t=>!t.media).map(t=>httpURL(t.view.webContents.getURL()) || t.url || home), index:Math.max(0,tabs.filter(t=>!t.media).indexOf(current))}), {mode:0o600}); } catch {}
 }
 function notify() {
   if (!win || win.isDestroyed()) return;
-  win.webContents.send('browser:state', {tabs: tabs.map(t=>({id:t.id,title:t.view.webContents.getTitle()||'Новая вкладка'})), active:current?.id, url:current?.view.webContents.getURL()||current?.url||'', back:current?.view.webContents.navigationHistory.canGoBack(), forward:current?.view.webContents.navigationHistory.canGoForward()});
+  win.webContents.send('browser:state', {tabs: tabs.map(t=>({id:t.id,title:t.media?.name||t.view.webContents.getTitle()||'Новая вкладка'})), active:current?.id, url:current?.media?('Локальный файл: '+current.media.name):(current?.view.webContents.getURL()||current?.url||''), back:!current?.media&&current?.view.webContents.navigationHistory.canGoBack(), forward:!current?.media&&current?.view.webContents.navigationHistory.canGoForward()});
 }
 function layout() {
   if (!win || !current) return;
@@ -55,11 +57,39 @@ function create(url=home, activate=true) {
   if(activate)select(t);
   return t;
 }
+async function openMedia(file){
+  if(!win||win.isDestroyed()||tabs.length>=30)return null;
+  let media;
+  try{
+    media=await mediaViewer.prepare(file);
+    if(!win||win.isDestroyed()||tabs.length>=30){media.release();return null;}
+    const view=new WebContentsView({webPreferences:{session:mediaViewer.session,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,webviewTag:false,plugins:false}});
+    const wc=view.webContents;
+    const t={id:++serial,view,media};tabs.push(t);
+    wc.on('will-navigate',e=>e.preventDefault());
+    wc.on('will-redirect',e=>e.preventDefault());
+    wc.setWindowOpenHandler(()=>({action:'deny'}));
+    wc.on('destroyed',media.release);
+    select(t);
+    try{await wc.loadURL(media.url);}catch(error){if(tabs.includes(t))closeTab(t);throw error;}
+    return t;
+  }catch(error){
+    media?.release();
+    if(smoke)throw error;
+    if(win&&!win.isDestroyed())await dialog.showMessageBox(win,{type:'warning',message:'Не удалось открыть медиафайл',detail:String(error.message||error)});
+    return null;
+  }
+}
+async function chooseMedia(){
+  if(!win||win.isDestroyed())return;
+  const result=await dialog.showOpenDialog(win,{title:'Открыть медиафайл',properties:['openFile'],filters:[{name:'Фото, видео и аудио',extensions}]});
+  if(!result.canceled&&result.filePaths.length)await openMedia(result.filePaths[0]);
+}
 function closeTab(t) {
   if(!t)return;
   const i=tabs.indexOf(t);
   if(current===t){win.contentView.removeChildView(t.view);current=null;}
-  tabs.splice(i,1); t.view.webContents.close();
+  tabs.splice(i,1); t.media?.release(); t.view.webContents.close();
   if(!tabs.length)create(); else if(!current)select(tabs[Math.min(i,tabs.length-1)]);
   notify();save();
 }
@@ -74,11 +104,13 @@ function init() {
   win.on('close',e=>{if(!quitting){e.preventDefault();save();win.hide();}});
   win.on('closed',()=>{for(const t of tabs)t.view.webContents.close();tabs=[];current=null;win=null;});
   win.webContents.on('did-finish-load',()=>{notify();downloads?.publish();});
+  mediaViewer=createMediaViewer(session);
   const ses=session.fromPartition(partition);
   ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
   ses.setPermissionCheckHandler(()=>false);
   downloads = require('./downloads').createDownloads({
     app, shell, session:ses, smoke,
+    openMedia:file=>{void openMedia(file);},
     send: rows=>{if(win&&!win.isDestroyed())win.webContents.send('browser:downloads',rows);},
     started:()=>{if(!smoke&&win?.isVisible()){downloadsVisible=true;layout();win.webContents.send('browser:downloads-visible',true);}},
   });
@@ -97,12 +129,13 @@ ipcMain.on('browser:command',(e,command,value)=>{
     case 'state':notify();downloads?.publish();break;
     case 'downloads':downloadsVisible=!downloadsVisible;layout();win.webContents.send('browser:downloads-visible',downloadsVisible);downloads?.publish();break;
     case 'download-action':if(value&&typeof value==='object')downloads?.action(value.id,value.action);break;
+    case 'open-media':void chooseMedia().catch(console.error);break;
     case 'new':create();break;
     case 'select':select(tabs.find(t=>t.id===value));break;
     case 'close':closeTab(tabs.find(t=>t.id===value));break;
-    case 'go':{const u=address(value);if(u&&wc)wc.loadURL(u).catch(()=>{});break;}
-    case 'back':if(wc?.navigationHistory.canGoBack())wc.navigationHistory.goBack();break;
-    case 'forward':if(wc?.navigationHistory.canGoForward())wc.navigationHistory.goForward();break;
+    case 'go':{const u=address(value);if(u&&wc){if(current?.media)create(u);else wc.loadURL(u).catch(()=>{});}break;}
+    case 'back':if(!current?.media&&wc?.navigationHistory.canGoBack())wc.navigationHistory.goBack();break;
+    case 'forward':if(!current?.media&&wc?.navigationHistory.canGoForward())wc.navigationHistory.goForward();break;
     case 'reload':wc?.reload();break;
   }
 });
@@ -128,10 +161,20 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
     const check=()=>{
       if(requested||wc.getTitle()!=='Notch Chromium Smoke'||wc.getURL()!==home)return;
       requested=true;
-      downloads.onComplete=(record)=>{
+      downloads.onComplete=async(record)=>{
         try{
           if(record.status!=='completed'||!fs.readFileSync(record.path).equals(payload))throw Error('download bytes mismatch');
-          console.log('Notch download smoke passed');finish(0);
+          console.log('Notch download smoke passed');
+          const picture=path.join(app.getPath('userData'),'smoke.png');
+          fs.writeFileSync(picture,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64'));
+          const tab=await openMedia(picture);
+          if(!tab)throw Error('preview tab missing');
+          const ok=await tab.view.webContents.executeJavaScript("new Promise(resolve=>{const img=document.querySelector('img');if(!img)return resolve(false);if(img.complete)return resolve(img.naturalWidth===1);img.addEventListener('load',()=>resolve(img.naturalWidth===1),{once:true});img.addEventListener('error',()=>resolve(false),{once:true});})");
+          if(!ok)throw Error('image preview failed');
+          const forbidden=await mediaViewer.session.fetch(tab.media.url.replace('/index','/arbitrary')).then(r=>r.status);
+          if(forbidden!==404)throw Error('unexpected resource accessible');
+          closeTab(tab);
+          console.log('Notch media preview smoke passed');finish(0);
         }catch(error){console.error(error);finish(1);}
       };
       wc.downloadURL(home+'download');

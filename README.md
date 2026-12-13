@@ -49,3 +49,6 @@ The globe opens an optional bundled Electron 45.6.1 Chromium helper with an inde
 
 ### Browser downloads
 Chromium downloads use a native Save dialog starting in Downloads. The browser sidebar shows progress, speed, pause, resume, cancellation and persistent history; completed files can be revealed in Finder. Closing the browser window hides it while ongoing transfers continue; quitting the browser or Notch stops them. Resume depends on server support; no restart persistence of partial transfers is promised. No file auto-opening, no automatic tray import. The Chromium smoke test downloads a local fixture and verifies exact bytes.
+
+### Local media viewer
+Use Open media (or Cmd+O in browser chrome) or Open in the download sidebar. The viewer supports common image, audio and video extensions; actual playback depends on Chromium codec support. No PDF, SVG, HTML, executables or arbitrary file URLs. Each preview uses a random capability URL in a separate in-memory session with network requests denied, no preload, no Node, no site permissions. Only the selected regular file is streamed, including byte-range reads; closing a tab revokes its capability. Local tabs are not restored across app restarts. Smoke tests check actual image rendering and reject an unregistered path.

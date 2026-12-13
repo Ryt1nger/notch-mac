@@ -3,7 +3,9 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 
-function createDownloads({app,shell,session,smoke,send,started}){
+const {typeFor}=require('./media-viewer');
+
+function createDownloads({app,shell,session,smoke,send,started,openMedia}){
   const history=path.join(app.getPath('userData'),'downloads.json');
   const records=new Map();
   const live=new Map();
@@ -17,7 +19,7 @@ function createDownloads({app,shell,session,smoke,send,started}){
     }
   }catch{}
   function publish(){
-    send([...records.values()].sort((a,b)=>b.created-a.created).map(({path:unused,...r})=>r));
+    send([...records.values()].sort((a,b)=>b.created-a.created).map(({path:localPath,...r})=>({...r,canPreview:r.status==='completed'&&typeof localPath==='string'&&!!typeFor(localPath)})));
   }
   function persist(){
     try{
@@ -63,6 +65,8 @@ function createDownloads({app,shell,session,smoke,send,started}){
         samples.set(id,{time:Date.now(),bytes:item.getReceivedBytes()});item.resume();r.status='progressing';r.speed=0;
       }else if(command==='cancel'){item.cancel();return;}
       publish();
+    }else if(command==='preview'&&r.status==='completed'&&typeof r.path==='string'&&path.isAbsolute(r.path)&&typeFor(r.path)){
+      openMedia(r.path);
     }else if(command==='reveal'&&r.status==='completed'&&path.isAbsolute(r.path)&&fs.existsSync(r.path)){
       shell.showItemInFolder(r.path);
     }else if(command==='forget'){
