@@ -14,6 +14,7 @@ const parent = Number(process.argv.find(s => s.startsWith('--notch-parent='))?.s
 let win, current, tabs = [], serial = 0, quitting = false;
 const chromeHeight = 83;
 let downloads, downloadsVisible = false, mediaViewer;
+let fullscreenTab=null, ownsSimpleFullscreen=false;
 const partition = 'persist:notch-browser';
 function httpURL(value) {
   try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password ? u.href : null; } catch { return null; }
@@ -35,18 +36,73 @@ function notify() {
 function layout() {
   if (!win || !current) return;
   const [width,height] = win.getContentSize();
+  if(fullscreenTab===current){
+    current.view.setBounds({x:0,y:0,width,height});
+    return;
+  }
   current.view.setBounds({x:0,y:chromeHeight,width:Math.max(1,width-(downloadsVisible?Math.min(340,Math.floor(width*.55)):0)),height:Math.max(1,height-chromeHeight)});
+}
+function fullscreenAllowed(wc,permission){
+  return permission==='fullscreen'&&!!win&&!win.isDestroyed()&&!!current&&current.view.webContents===wc&&(smoke||win.isVisible());
+}
+function installFullscreenPermissions(ses){
+  ses.setPermissionRequestHandler((wc,permission,callback)=>callback(fullscreenAllowed(wc,permission)));
+  ses.setPermissionCheckHandler((wc,permission)=>fullscreenAllowed(wc,permission));
+}
+function restoreFullscreen(t){
+  if(fullscreenTab!==t)return;
+  fullscreenTab=null;
+  if(win&&!win.isDestroyed()){
+    if(ownsSimpleFullscreen&&win.isSimpleFullScreen())win.setSimpleFullScreen(false);
+    ownsSimpleFullscreen=false;
+    layout();
+  }
+}
+function exitFullscreen(t=fullscreenTab){
+  if(!t||fullscreenTab!==t)return;
+  const wc=t.view.webContents;
+  if(!wc.isDestroyed())wc.executeJavaScript("document.fullscreenElement ? document.exitFullscreen().catch(()=>{}) : undefined").catch(()=>{});
+  restoreFullscreen(t);
+}
+function connectFullscreen(t){
+  const wc=t.view.webContents;
+  wc.on('enter-html-full-screen',()=>{
+    if(!fullscreenAllowed(wc,'fullscreen')){
+      wc.executeJavaScript("document.fullscreenElement ? document.exitFullscreen().catch(()=>{}) : undefined").catch(()=>{});
+      return;
+    }
+    if(fullscreenTab&&fullscreenTab!==t)exitFullscreen();
+    if(fullscreenTab===t)return;
+    fullscreenTab=t;
+    ownsSimpleFullscreen=!win.isFullScreen()&&!win.isSimpleFullScreen();
+    if(ownsSimpleFullscreen)win.setSimpleFullScreen(true);
+    layout();
+    wc.focus();
+  });
+  wc.on('leave-html-full-screen',()=>restoreFullscreen(t));
+  wc.on('before-input-event',(event,input)=>{
+    if(input.type==='keyDown'&&input.key==='Escape'&&fullscreenTab===t){
+      event.preventDefault();
+      exitFullscreen(t);
+    }
+  });
+  wc.on('did-start-navigation',(_event,details)=>{
+    if(details?.isMainFrame&&!details.isSameDocument&&fullscreenTab===t)exitFullscreen(t);
+  });
+  wc.on('render-process-gone',()=>restoreFullscreen(t));
+  wc.on('destroyed',()=>restoreFullscreen(t));
 }
 function select(t) {
   if (!t || !win) return;
+  if(fullscreenTab&&fullscreenTab!==t)exitFullscreen();
   if (current) win.contentView.removeChildView(current.view);
   current=t; win.contentView.addChildView(t.view); layout(); notify(); save();
 }
 function create(url=home, activate=true) {
   if(tabs.length >= 30) return;
   const target=httpURL(url)||home;
-  const view=new WebContentsView({webPreferences:{partition,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,webviewTag:false}});
-  const t={id:++serial,view,url:target}; tabs.push(t);
+  const view=new WebContentsView({webPreferences:{partition,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,webviewTag:false,disableHtmlFullscreenWindowResize:true}});
+  const t={id:++serial,view,url:target}; tabs.push(t);connectFullscreen(t);
   const wc=view.webContents;
   wc.on('will-navigate',(e,u)=>{if(!httpURL(u))e.preventDefault();});
   wc.on('will-redirect',(e,u)=>{if(!httpURL(u))e.preventDefault();});
@@ -63,9 +119,9 @@ async function openMedia(file){
   try{
     media=await mediaViewer.prepare(file);
     if(!win||win.isDestroyed()||tabs.length>=30){media.release();return null;}
-    const view=new WebContentsView({webPreferences:{session:mediaViewer.session,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,webviewTag:false,plugins:false}});
+    const view=new WebContentsView({webPreferences:{session:mediaViewer.session,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,webviewTag:false,plugins:false,disableHtmlFullscreenWindowResize:true}});
     const wc=view.webContents;
-    const t={id:++serial,view,media};tabs.push(t);
+    const t={id:++serial,view,media};tabs.push(t);connectFullscreen(t);
     wc.on('will-navigate',e=>e.preventDefault());
     wc.on('will-redirect',e=>e.preventDefault());
     wc.setWindowOpenHandler(()=>({action:'deny'}));
@@ -87,6 +143,7 @@ async function chooseMedia(){
 }
 function closeTab(t) {
   if(!t)return;
+  if(fullscreenTab===t)exitFullscreen(t);
   const i=tabs.indexOf(t);
   if(current===t){win.contentView.removeChildView(t.view);current=null;}
   tabs.splice(i,1); t.media?.release(); t.view.webContents.close();
@@ -101,13 +158,16 @@ function init() {
   win.webContents.on('will-navigate',e=>e.preventDefault());
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.on('resize',layout);
-  win.on('close',e=>{if(!quitting){e.preventDefault();save();win.hide();}});
+  win.on('enter-full-screen',layout);
+  win.on('leave-full-screen',()=>{if(fullscreenTab&&!ownsSimpleFullscreen)exitFullscreen();layout();});
+  win.on('hide',()=>exitFullscreen());
+  win.on('close',e=>{if(!quitting){e.preventDefault();exitFullscreen();save();win.hide();}});
   win.on('closed',()=>{for(const t of tabs)t.view.webContents.close();tabs=[];current=null;win=null;});
   win.webContents.on('did-finish-load',()=>{notify();downloads?.publish();});
   mediaViewer=createMediaViewer(session);
+  installFullscreenPermissions(mediaViewer.session);
   const ses=session.fromPartition(partition);
-  ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
-  ses.setPermissionCheckHandler(()=>false);
+  installFullscreenPermissions(ses);
   downloads = require('./downloads').createDownloads({
     app, shell, session:ses, smoke,
     openMedia:file=>{void openMedia(file);},
@@ -129,6 +189,7 @@ ipcMain.on('browser:command',(e,command,value)=>{
     case 'state':notify();downloads?.publish();break;
     case 'downloads':downloadsVisible=!downloadsVisible;layout();win.webContents.send('browser:downloads-visible',downloadsVisible);downloads?.publish();break;
     case 'download-action':if(value&&typeof value==='object')downloads?.action(value.id,value.action);break;
+    case 'fullscreen-window':if(fullscreenTab)exitFullscreen();else if(win.isSimpleFullScreen())win.setSimpleFullScreen(false);else win.setSimpleFullScreen(true);break;
     case 'open-media':void chooseMedia().catch(console.error);break;
     case 'new':create();break;
     case 'select':select(tabs.find(t=>t.id===value));break;
@@ -147,7 +208,7 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
     const payload=Buffer.from('Notch download smoke test');
     const server=require('node:http').createServer((req,res)=>{
       if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="notch-smoke.txt"','Content-Length':payload.length});res.end(payload);return;}
-      res.writeHead(200,{'Content-Type':'text/html'});res.end('<title>Notch Chromium Smoke</title><p>OK</p>');
+      res.writeHead(200,{'Content-Type':'text/html'});res.end('<title>Notch Chromium Smoke</title><video id="test-video" controls></video>');
     });
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     home='http://127.0.0.1:'+server.address().port+'/';
@@ -165,6 +226,21 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
         try{
           if(record.status!=='completed'||!fs.readFileSync(record.path).equals(payload))throw Error('download bytes mismatch');
           console.log('Notch download smoke passed');
+          async function checkFullscreen(tab,selector){
+            const contents=tab.view.webContents;
+            const entered=new Promise(resolve=>contents.once('enter-html-full-screen',resolve));
+            await contents.executeJavaScript("document.querySelector("+JSON.stringify(selector)+").requestFullscreen()",true);
+            await entered;
+            const bounds=tab.view.getBounds(),[w,h]=win.getContentSize();
+            if(fullscreenTab!==tab||bounds.x!==0||bounds.y!==0||bounds.width!==w||bounds.height!==h||(!win.isSimpleFullScreen()&&!win.isFullScreen()))throw Error('fullscreen viewport not expanded');
+            const left=new Promise(resolve=>contents.once('leave-html-full-screen',resolve));
+            await contents.executeJavaScript("document.exitFullscreen()");
+            await left;
+            if(fullscreenTab||tab.view.getBounds().y!==chromeHeight)throw Error('fullscreen layout not restored');
+          }
+          win.show();
+          await checkFullscreen(current,'video');
+          console.log('Notch web video fullscreen smoke passed');
           const picture=path.join(app.getPath('userData'),'smoke.png');
           fs.writeFileSync(picture,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64'));
           const tab=await openMedia(picture);
@@ -174,14 +250,21 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
           const forbidden=await mediaViewer.session.fetch(tab.media.url.replace('/index','/arbitrary')).then(r=>r.status);
           if(forbidden!==404)throw Error('unexpected resource accessible');
           closeTab(tab);
-          console.log('Notch media preview smoke passed');finish(0);
+          console.log('Notch media preview smoke passed');
+          const movie=path.join(app.getPath('userData'),'smoke.webm');
+          fs.writeFileSync(movie,Buffer.alloc(0));
+          const videoTab=await openMedia(movie);
+          if(!videoTab)throw Error('video preview tab missing');
+          await checkFullscreen(videoTab,'video');
+          closeTab(videoTab);
+          console.log('Notch local video fullscreen smoke passed');finish(0);
         }catch(error){console.error(error);finish(1);}
       };
       wc.downloadURL(home+'download');
     };
     wc.on('did-finish-load',check);
     check();
-    setTimeout(()=>finish(1),20000).unref();
+    setTimeout(()=>finish(1),40000).unref();
   }).catch(err=>{console.error(err);app.exit(1);});
   if(Number.isSafeInteger(parent)&&parent>1)setInterval(()=>{try{process.kill(parent,0);}catch{app.quit();}},3000).unref();
 }

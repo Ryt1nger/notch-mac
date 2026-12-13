@@ -52,3 +52,6 @@ Chromium downloads use a native Save dialog starting in Downloads. The browser s
 
 ### Local media viewer
 Use Open media (or Cmd+O in browser chrome) or Open in the download sidebar. The viewer supports common image, audio and video extensions; actual playback depends on Chromium codec support. No PDF, SVG, HTML, executables or arbitrary file URLs. Each preview uses a random capability URL in a separate in-memory session with network requests denied, no preload, no Node, no site permissions. Only the selected regular file is streamed, including byte-range reads; closing a tab revokes its capability. Local tabs are not restored across app restarts. Smoke tests check actual image rendering and reject an unregistered path.
+
+### Fullscreen video
+Only the active visible tab may receive the fullscreen permission; camera, microphone, capture and other permissions remain denied. HTML fullscreen expands the current WebContentsView to the entire window, using macOS simple fullscreen when needed. Escape, closing the tab, hiding the browser or exiting fullscreen restores normal layout. The toolbar also offers a whole-window fullscreen button. Smoke tests exercise the real Fullscreen API in website and local video elements and check layout restoration (not codec decoding).

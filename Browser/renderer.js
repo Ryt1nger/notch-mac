@@ -41,3 +41,5 @@ window.browser.onDownloads(rows=>{
 
 $('open-media').onclick=()=>send('open-media');
 document.addEventListener('keydown',e=>{if(e.metaKey&&e.key==='o'){e.preventDefault();send('open-media');}});
+
+$('fullscreen-window').onclick=()=>send('fullscreen-window');
