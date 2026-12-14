@@ -7,13 +7,25 @@ asset="electron-v${version}-darwin-arm64.zip"
 cache="$PWD/.build/browser-runtime/$version"
 mkdir -p "$cache" "$dest"
 base="https://github.com/electron/electron/releases/download/v$version"
-if [ ! -f "$cache/$asset" ]; then
-  curl --fail --location --retry 3 "$base/$asset" -o "$cache/$asset.part"
+# Pin the official SHA-256 verified by the successful macOS CI run.
+expected="dc75a922132e76691ab5fbbbd35c57faf0f584752ceb047cdb1cd207b3711eec"
+verify_archive() {
+  local actual
+  actual="$(shasum -a 256 "$1" | awk '{print $1}')"
+  if [ "$actual" != "$expected" ]; then
+    echo "Chromium SHA-256 mismatch: $1" >&2
+    return 1
+  fi
+  echo "Verified Chromium archive SHA-256: $actual"
+}
+if [ -f "$cache/$asset" ]; then
+  verify_archive "$cache/$asset"
+  echo "Using verified cached Chromium $version (no network required)"
+else
+  curl --fail --location --retry 3 --connect-timeout 20 "$base/$asset" -o "$cache/$asset.part"
+  verify_archive "$cache/$asset.part"
   mv "$cache/$asset.part" "$cache/$asset"
 fi
-curl --fail --location --retry 3 "$base/SHASUMS256.txt" -o "$cache/SHASUMS256.txt"
-# Accept the upstream checksum manifest in text or binary-marker format.
-python3 scripts/verify-browser-archive.py "$cache/SHASUMS256.txt" "$cache/$asset"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 ditto -x -k "$cache/$asset" "$tmp"
