@@ -55,10 +55,11 @@ struct GlassClockDigits: View {
                 glyphs.fill(Color.white.opacity(0.9))
             } else if #available(macOS 26.0, *) {
                 Color.clear
-                    .glassEffect(.regular.tint(.white.opacity(0.28)), in: glyphs)
+                    .glassEffect(.regular.tint(.white.opacity(0.68)), in: glyphs)
+                    .overlay { glyphs.fill(Color.white.opacity(0.24)) }
             } else {
                 glyphs.fill(.regularMaterial)
-                    .overlay { glyphs.fill(Color.white.opacity(0.20)) }
+                    .overlay { glyphs.fill(Color.white.opacity(0.45)) }
                     .overlay { glyphs.stroke(Color.white.opacity(0.25), lineWidth: 0.45) }
             }
         }
